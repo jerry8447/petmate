@@ -25,6 +25,14 @@ jobs:
       - name: Test
         working-directory: app
         run: flutter test
+      - name: Build web
+        working-directory: app
+        run: flutter build web --base-href /petmate/
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: petmate-web
+          path: app/build/web
 
   server:
     name: Maven build (Spring Boot)
@@ -38,5 +46,10 @@ jobs:
           cache: maven
       - name: Build
         working-directory: server
-        run: mvn -B -q compile
+        run: mvn -B -q package -DskipTests
+      - name: Upload server jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: petmate-server
+          path: server/target/*.jar
   
