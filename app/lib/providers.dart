@@ -55,8 +55,8 @@ List<Product> _mockByCategory(String category) {
   return mockProducts.where((p) => p.tags.contains(category)).toList();
 }
 
-/// 京东 CPS 转链（7.2 → 8.x 买好物动作位）：
-/// 服务端促链失败/降级时回落京东搜索页，跳转前埋点 promote_click / 跳转后 order_paid。
+/// 拼多多 CPS 转链（7.2 → 8.x 买好物动作位）：
+/// 服务端促链失败/降级时回落拼多多搜索页，跳转前埋点 promote_click / 跳转后 order_paid。
 Future<Map<String, dynamic>> promoteProduct(dynamic ref, Product p) async {
   final pet = ref.read(activePetProvider);
   Map<String, dynamic> res;
@@ -67,7 +67,7 @@ Future<Map<String, dynamic>> promoteProduct(dynamic ref, Product p) async {
     res = Map<String, dynamic>.from(resp);
   } on ApiException {
     res = {
-      'url': 'https://search.jd.com/Search?keyword=${Uri.encodeComponent(p.title)}',
+      'url': 'https://mobile.yangkeduo.com/search_result.html?search_key=${Uri.encodeComponent(p.title)}',
       'mode': 'degraded',
     };
   }

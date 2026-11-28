@@ -11,18 +11,18 @@ import com.petmate.domain.pet.PetStore;
 
 /**
  * 生态适配层（7.2-7.4）。
- * 商品侧：绑定宠物档案 → 生成关键词 → 京东联盟检索（JdAdapter）→ 标准模型；
- * 京东未启用/超时/空结果时，按档案标签在本地种子池兜底（可降级 11）。
+ * 商品侧：绑定宠物档案 → 生成关键词 → 拼多多检索（PddAdapter，多多进宝）→ 标准模型；
+ * 多多进宝未启用/超时/空结果时，按档案标签在本地种子池兜底（可降级 11）。
  * 排序规则（7.2）：匹配度 > 成分一致性 > 价格带合理性，不做纯销量排序。
  */
 @Service
 public class EcoService {
 
-    private final JdAdapter jd;
+    private final PddAdapter pdd;
     private final PetStore petStore;
 
-    public EcoService(JdAdapter jd, PetStore petStore) {
-        this.jd = jd;
+    public EcoService(PddAdapter pdd, PetStore petStore) {
+        this.pdd = pdd;
         this.petStore = petStore;
     }
 
@@ -30,16 +30,16 @@ public class EcoService {
     static final List<EcoModels.Product> PRODUCTS = List.of(
             new EcoModels.Product("g-1", "低敏无谷全价猫粮 1.5kg", "鸡肉配方 · 益生菌 · 无谷",
                     "低敏无谷全价猫粮 1.5kg", 128, 138, "匹配敏感肤质", "prod_food", "",
-                    "布偶猫 · 皮肤敏感标签匹配", false, List.of("主粮", "布偶猫", "成猫"), "jd"),
+                    "布偶猫 · 皮肤敏感标签匹配", false, List.of("主粮", "布偶猫", "成猫"), "pdd"),
             new EcoModels.Product("g-2", "宠物专用洗耳液 120ml", "温和清洁 · 除味止痒",
                     "宠物专用洗耳液 120ml", 45, 55, "口碑好评", "prod_ear", "",
-                    "匹配耳道症状（外耳炎/耳螨）", false, List.of("洗护", "耳道", "猫"), "jd"),
+                    "匹配耳道症状（外耳炎/耳螨）", false, List.of("洗护", "耳道", "猫"), "pdd"),
             new EcoModels.Product("g-3", "体外驱虫滴剂 3支装", "外用 · 按月定期",
                     "体外驱虫滴剂 3支装", 89, 99, "驱虫必备", "prod_deworm", "",
-                    "提醒联动：体外驱虫周期", false, List.of("洗护", "驱虫"), "jd"),
+                    "提醒联动：体外驱虫周期", false, List.of("洗护", "驱虫"), "pdd"),
             new EcoModels.Product("g-4", "冻干猫零食 50g", "单一蛋白 · 复水喂养",
                     "冻干猫零食 50g", 39, 45, "补充营养", "prod_snack", "",
-                    "成猫零食 · 单一蛋白低敏", false, List.of("零食", "成猫"), "jd"));
+                    "成猫零食 · 单一蛋白低敏", false, List.of("零食", "成猫"), "pdd"));
 
     private static final List<EcoModels.Store> STORES = List.of(
             new EcoModels.Store("s-1", "安安宠物医院", "宠物医院", 4.9, 2.5,
@@ -66,7 +66,7 @@ public class EcoService {
             List<String> tags) {
     }
 
-    /** 绑定宠物取品（4.1 档案贯穿 × 7.2 京东选品）：先线上京东，空则本地兜底 */
+    /** 绑定宠物取品（4.1 档案贯穿 × 7.2 拼多多选品）：先多多进宝，空则本地兜底 */
     public List<EcoModels.Product> productsForPet(String petId, String category) {
         PetRepo.Pet pet = petStore.get(petId).orElse(null);
         if (pet == null) {
@@ -75,25 +75,25 @@ public class EcoService {
         PetProfile pf = profileOf(pet);
         String keyword = keywordOf(pf, category);
 
-        List<EcoModels.Product> fromJd = jd.search(keyword).stream()
+        List<EcoModels.Product> fromPdd = pdd.search(keyword).stream()
                 .map(p -> new EcoModels.Product(p.id(), p.title(), p.spec(), p.subtitle(),
                         p.priceLow(), p.priceHigh(), p.badge(), p.imageAsset(), p.imageUrl(),
                         "基于档案：" + pf.profileText(), p.isRx(), p.tags(), p.platform()))
                 .toList();
-        if (!fromJd.isEmpty()) {
-            return fromJd; // 京东联盟已按关键词相关性返回，MVP 不做二次排序
+        if (!fromPdd.isEmpty()) {
+            return fromPdd; // 多多进宝已按关键词相关性返回，MVP 不做二次排序
         }
         return fallbackByCategory(category, pf.profileText());
     }
 
-    /* ================= CPS 转链（买好物动作位 → 京东下单） ================= */
+    /* ================= CPS 转链（买好物动作位 → 拼多多下单） ================= */
 
     /**
-     * 京东 CPS 转链：skuId → 促链（positionId=petId 归因）。
-     * 京东未启用/转链失败时，降级返回京东搜索页 URL（演示环境仍可跳转），mode 标记来源。
+     * 拼多多 CPS 转链：goodsId → 促链（customParameters.uid=petId 归因）。
+     * 多多进宝未启用/转链失败时，降级返回拼多多搜索页 URL（演示环境仍可跳转），mode 标记来源。
      */
     public java.util.Map<String, Object> promote(String skuId, String petId) {
-        JdAdapter.PromoLink link = jd.promote(skuId, petId == null ? "" : petId);
+        PddAdapter.PromoLink link = pdd.promote(skuId, petId == null ? "" : petId);
         if (link != null) {
             return java.util.Map.of(
                     "url", link.url(),
@@ -101,23 +101,23 @@ public class EcoService {
                     "coupon", link.coupon(),
                     "commissionRate", link.commissionRate(),
                     "positionId", link.positionId(),
-                    "mode", "jd_cps");
+                    "mode", "pdd_cps");
         }
         String keyword = titleOf(skuId);
         return java.util.Map.of(
-                "url", "https://search.jd.com/Search?keyword="
+                "url", "https://mobile.yangkeduo.com/search_result.html?search_key="
                         + java.net.URLEncoder.encode(keyword, java.nio.charset.StandardCharsets.UTF_8),
                 "positionId", petId == null ? "" : petId,
                 "mode", "degraded");
     }
 
-    /** skuId → 展示标题（兜底搜索关键词）：先查本地种子池，再取 jd-<sku> 前缀 */
+    /** skuId → 展示标题（兜底搜索关键词）：先查本地种子池，再取 pdd-<goodsId> 前缀 */
     private String titleOf(String skuId) {
         return PRODUCTS.stream()
                 .filter(p -> p.id().equals(skuId))
                 .findFirst()
                 .map(EcoModels.Product::title)
-                .orElse(skuId.startsWith("jd-") ? skuId.substring(3) : skuId);
+                .orElse(skuId.startsWith("pdd-") ? skuId.substring(4) : skuId);
     }
 
     /** 从档案派生画像：物种粮名 / 生命周期 / 绝育 / 品种标签（4.1 档案字段加权） */

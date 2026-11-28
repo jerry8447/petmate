@@ -25,13 +25,13 @@ app:
     - 中毒
     - 塌陷
     - 站不起来
-  # 京东联盟开放平台（7.2）：填入真实 app-key/secret 后自动切线上选品；
+  # 拼多多开放平台 · 多多进宝（7.2）：填入真实 client-id/secret 后自动切线上选品；
   # 未启用时按宠物档案标签做本地兜底选品（可降级 11）
-  jd:
+  pdd:
     enabled: false
-    app-key: ""
-    app-secret: ""
-    union-id: ""
-    sub-union-id: ""
+    client-id: ""
+    client-secret: ""
+    access-token: ""
+    pid: ""
     page-size: 20
     cache-minutes: 10

@@ -6,7 +6,7 @@ class Product {
       required this.priceLow, required this.priceHigh, required this.badge,
       required this.imageAsset, this.imageUrl = '', required this.reason, required this.tags});
   final String id, title, subtitle, spec, badge, imageAsset, reason;
-  final String imageUrl; // 京东联盟 SKU 实拍图（本地兜底为空，用 imageAsset）
+  final String imageUrl; // 多多进宝商品实拍图（本地兜底为空，用 imageAsset）
   final double priceLow, priceHigh;
   final List<String> tags;
 

@@ -20,16 +20,16 @@ import com.petmate.common.Api;
 public class EcoController {
 
     private final EcoService eco;
-    private final JdAdapter jd;
+    private final PddAdapter pdd;
     private final OrderStore orderStore;
 
-    public EcoController(EcoService eco, JdAdapter jd, OrderStore orderStore) {
+    public EcoController(EcoService eco, PddAdapter pdd, OrderStore orderStore) {
         this.eco = eco;
-        this.jd = jd;
+        this.pdd = pdd;
         this.orderStore = orderStore;
     }
 
-    /** 绑定宠物取品（4.1 档案贯穿 × 7.2 京东选品；未启用京东时走档案标签兜底） */
+    /** 绑定宠物取品（4.1 档案贯穿 × 7.2 拼多多选品；未启用多多进宝时走档案标签兜底） */
     @GetMapping("/api/v1/pets/{petId}/products")
     public Api.Resp<List<EcoModels.Product>> productsForPet(@PathVariable String petId,
             @RequestParam(required = false) String category) {
@@ -37,8 +37,8 @@ public class EcoController {
     }
 
     /**
-     * CPS 转链（7.2 京东选品 → 8.x 买好物动作位）：
-     * skuId → 促链，positionId=petId 实现宠物维度归因；降级返回京东搜索页。
+     * CPS 转链（7.2 拼多多选品 → 8.x 买好物动作位）：
+     * goodsId → 促链，customParameters.uid=petId 实现宠物维度归因；降级返回拼多多搜索页。
      */
     @PostMapping("/api/v1/products/{skuId}/promote")
     public Api.Resp<java.util.Map<String, Object>> promote(@PathVariable String skuId,
@@ -46,22 +46,23 @@ public class EcoController {
         return Api.Resp.ok(eco.promote(skuId, petId));
     }
 
-    /** 京东联盟订单行拉取 → 归因入库（positionId 即 petId；联盟无主动推送，MVP 拉取） */
+    /** 多多进宝订单行拉取 → 归因入库（custom_parameters.uid 即 petId；无主动推送，MVP 拉取） */
     @PostMapping("/api/v1/orders/sync")
     public Api.Resp<java.util.Map<String, Object>> syncOrders(
-            @RequestParam(required = false) String time) {
-        List<java.util.Map<String, Object>> rows = jd.queryOrders(time);
+            @RequestParam(required = false) String start,
+            @RequestParam(required = false) String end) {
+        List<java.util.Map<String, Object>> rows = pdd.queryOrders(start, end);
         for (java.util.Map<String, Object> r : rows) {
-            orderStore.add("jd",
+            orderStore.add("pdd",
                     String.valueOf(r.getOrDefault("bizOrderId", "")),
-                    String.valueOf(r.getOrDefault("positionId", "")), // positionId=petId
+                    String.valueOf(r.getOrDefault("positionId", "")), // uid=petId
                     String.valueOf(r.getOrDefault("skuId", "")),
                     r.get("amount") instanceof Number n ? n.doubleValue() : 0,
                     String.valueOf(r.getOrDefault("status", "")),
                     String.valueOf(r.getOrDefault("occurredAt", "")));
         }
         return Api.Resp.ok(java.util.Map.of("synced", rows.size(),
-                "total", orderStore.byPet(null).size()), rows.isEmpty() ? "JD_DEGRADED" : "SYNCED");
+                "total", orderStore.byPet(null).size()), rows.isEmpty() ? "PDD_DEGRADED" : "SYNCED");
     }
 
     /** 归因订单查询（petId 维度，供「我的-订单」与转化分析） */
@@ -97,7 +98,7 @@ public class EcoController {
                 : Api.Resp.ok("DEMOTED_AND_REVIEW");
     }
 
-    /** 京东/美团订单与核销回传（7.2/7.3：落 order_callback 流水，幂等） */
+    /** 拼多多/美团订单与核销回传（7.2/7.3：落 order_callback 流水，幂等） */
     @PostMapping("/api/v1/callbacks/order")
     public Api.Resp<OrderStore.OrderCallback> orderCallback(@RequestBody Map<String, Object> body) {
         String bizOrderId = String.valueOf(body.getOrDefault("bizOrderId", ""));
@@ -105,7 +106,7 @@ public class EcoController {
             return Api.Resp.err(4000, "bizOrderId required");
         }
         OrderStore.OrderCallback o = orderStore.add(
-                String.valueOf(body.getOrDefault("platform", "jd")),
+                String.valueOf(body.getOrDefault("platform", "pdd")),
                 bizOrderId,
                 String.valueOf(body.getOrDefault("petId", "")),
                 String.valueOf(body.getOrDefault("skuId", "")),

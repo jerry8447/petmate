@@ -13,16 +13,16 @@ public class AppProps {
     private int thirdPartyTimeoutMs;
     private Disclaimer disclaimer = new Disclaimer();
     private List<String> emergencyKeywords = List.of();
-    private Jd jd = new Jd();
+    private Pdd pdd = new Pdd();
 
-    /** 京东联盟开放平台配置（7.2 京东选品）：未配置 app-key 时自动走本地兜底选品 */
-    public static class Jd {
+    /** 拼多多开放平台配置（7.2 拼多多选品，多多进宝 CPS）：未配置 client-id 时自动走本地兜底选品 */
+    public static class Pdd {
         private boolean enabled;
-        private String appKey;
-        private String appSecret;
-        private String unionId;      // 联盟 ID（CPS 佣金归属）
-        private String subUnionId;   // 子联盟 ID（渠道归因，可选）
-        private int pageSize = 20;   // 每次拉取 SKU 数
+        private String clientId;     // 多多进宝 client_id
+        private String clientSecret; // 多多进宝 client_secret
+        private String accessToken;  // 自用型应用 access_token（可选）
+        private String pid;          // 推广位 ID（CPS 佣金归属）
+        private int pageSize = 20;   // 每次拉取商品数
         private int cacheMinutes = 10; // 标准模型缓存（7.1）
 
         public boolean isEnabled() {
@@ -33,36 +33,36 @@ public class AppProps {
             this.enabled = enabled;
         }
 
-        public String getAppKey() {
-            return appKey;
+        public String getClientId() {
+            return clientId;
         }
 
-        public void setAppKey(String appKey) {
-            this.appKey = appKey;
+        public void setClientId(String clientId) {
+            this.clientId = clientId;
         }
 
-        public String getAppSecret() {
-            return appSecret;
+        public String getClientSecret() {
+            return clientSecret;
         }
 
-        public void setAppSecret(String appSecret) {
-            this.appSecret = appSecret;
+        public void setClientSecret(String clientSecret) {
+            this.clientSecret = clientSecret;
         }
 
-        public String getUnionId() {
-            return unionId;
+        public String getAccessToken() {
+            return accessToken;
         }
 
-        public void setUnionId(String unionId) {
-            this.unionId = unionId;
+        public void setAccessToken(String accessToken) {
+            this.accessToken = accessToken;
         }
 
-        public String getSubUnionId() {
-            return subUnionId;
+        public String getPid() {
+            return pid;
         }
 
-        public void setSubUnionId(String subUnionId) {
-            this.subUnionId = subUnionId;
+        public void setPid(String pid) {
+            this.pid = pid;
         }
 
         public int getPageSize() {
@@ -127,12 +127,12 @@ public class AppProps {
         this.emergencyKeywords = k;
     }
 
-    public Jd getJd() {
-        return jd;
+    public Pdd getPdd() {
+        return pdd;
     }
 
-    public void setJd(Jd jd) {
-        this.jd = jd;
+    public void setPdd(Pdd pdd) {
+        this.pdd = pdd;
     }
 }
   

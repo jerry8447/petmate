@@ -115,8 +115,8 @@ class _MallPageState extends ConsumerState<MallPage> {
     ]);
   }
 
-  /// 买好物 → 京东 CPS 转链下单（7.2）：
-  /// promote_click → 服务端转链（positionId=petId 归因）→ 跳转促链 → order_paid 埋点
+  /// 买好物 → 拼多多 CPS 转链下单（7.2）：
+  /// promote_click → 服务端转链（customParameters.uid=petId 归因）→ 跳转促链 → order_paid 埋点
   Future<void> _buy(Product p) async {
     track(ref, 'promote_click', page: 'mall',
         params: {'skuId': p.id, 'petId': ref.read(activePetIdProvider)});
@@ -124,10 +124,10 @@ class _MallPageState extends ConsumerState<MallPage> {
     final url = (res['url'] ?? '') as String;
     if (url.isEmpty) return;
     if (context.mounted) {
-      final mode = res['mode'] == 'jd_cps' ? '京东 CPS 促链' : '京东搜索（演示降级）';
+      final mode = res['mode'] == 'pdd_cps' ? '拼多多 CPS 促链' : '拼多多搜索（演示降级）';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           duration: const Duration(seconds: 2),
-          content: Text('已按「${ref.read(activePetProvider)?.nickname ?? '宠物'}」归因跳转京东下单 · $mode',
+          content: Text('已按「${ref.read(activePetProvider)?.nickname ?? '宠物'}」归因跳转拼多多下单 · $mode',
               style: const TextStyle(fontSize: 12))));
     }
     track(ref, 'order_paid', page: 'mall',
