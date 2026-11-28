@@ -1,0 +1,37 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: petmate-server
+  jackson:
+    default-property-inclusion: always
+
+app:
+  # 可降级（11）：第三方适配层统一超时熔断（2s 超时、1 次重试）
+  third-party-timeout-ms: 2000
+  # 免责声明版本化管理（6.4 / 9.1）
+  disclaimer:
+    version: "v1.0"
+    text: "本内容为 AI 前置筛查参考，不构成诊断或用药建议，请遵执业兽医医嘱。"
+  # 急症关键词（6.2：抽搐/呼吸困难/误食异物/大量出血/中毒）
+  emergency-keywords:
+    - 抽搐
+    - 呼吸困难
+    - 误食
+    - 误吞
+    - 大量出血
+    - 出血不止
+    - 中毒
+    - 塌陷
+    - 站不起来
+  # 京东联盟开放平台（7.2）：填入真实 app-key/secret 后自动切线上选品；
+  # 未启用时按宠物档案标签做本地兜底选品（可降级 11）
+  jd:
+    enabled: false
+    app-key: ""
+    app-secret: ""
+    union-id: ""
+    sub-union-id: ""
+    page-size: 20
+    cache-minutes: 10
