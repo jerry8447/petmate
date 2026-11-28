@@ -1,5 +1,7 @@
 # 宠博士 PetMate · MVP
 
+[![CI](https://github.com/jerry8447/petmate/actions/workflows/ci.yml/badge.svg)](https://github.com/jerry8447/petmate/actions/workflows/ci.yml)
+
 按《宠博士APP原型图.pptx》（5 屏 UI）+《宠博士APP详细设计文档 V1.0》（工程规格）全新开发。
 
 ## 结构
@@ -20,6 +22,15 @@ cd app && flutter pub get && flutter run -d web-server --web-port 8123
 ```
 
 客户端 baseUrl 自动推导：Web 环境跟随页面主机（`:8080`），原生用安卓模拟器回环 `10.0.2.2:8080`。
+
+## CI
+
+GitHub Actions（`.github/workflows/ci.yml`）：push/PR 到 `main` 时自动执行
+Flutter `analyze` + `test` 与服务端 Maven 编译，双 job 并行、依赖缓存。
+
+## 许可
+
+本项目为专有软件（见 [LICENSE](LICENSE)），未经书面许可不得复制、修改或分发。
 
 ## 设计映射
 
