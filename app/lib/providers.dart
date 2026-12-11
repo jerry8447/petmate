@@ -55,6 +55,31 @@ List<Product> _mockByCategory(String category) {
   return mockProducts.where((p) => p.tags.contains(category)).toList();
 }
 
+/// 商品明细（详情页）：服务端聚合多多进宝 goods.detail + 宠物匹配理由，失败走降级详情
+final productDetailProvider = FutureProvider.family<Product, String>((ref, skuId) async {
+  final petId = ref.read(activePetIdProvider);
+  try {
+    final data = await ref.read(apiProvider).get('/api/v1/products/$skuId/detail', {
+      'petId': petId,
+    });
+    return Product.fromJson(Map<String, dynamic>.from(data));
+  } on ApiException {
+    // 服务端不可达：从列表缓存或 mock 构造明细
+    final cached = ref.read(productsProvider('推荐')).value ?? mockProducts;
+    final p = cached.where((e) => e.id == skuId).firstOrNull;
+    return Product(
+      id: skuId, title: p?.title ?? '拼多多好物', subtitle: p?.subtitle ?? '',
+      spec: p?.spec ?? '', priceLow: p?.priceLow ?? 0, priceHigh: p?.priceHigh ?? 0,
+      badge: p?.badge ?? '拼多多好物', imageAsset: p?.imageAsset ?? 'prod_food',
+      imageUrl: p?.imageUrl ?? '', reason: p?.reason ?? '完成建档后获得精准匹配',
+      tags: p?.tags ?? const [], mallName: '拼多多精选', salesTip: '已拼 10万+ 件',
+      couponDiscount: 5, desc: p?.spec ?? '',
+      gallery: p?.imageUrl != null && p!.imageUrl.isNotEmpty
+          ? [p.imageUrl] : [p?.imageAsset ?? 'prod_food'],
+    );
+  }
+});
+
 /// 拼多多 CPS 转链（7.2 → 8.x 买好物动作位）：
 /// 服务端促链失败/降级时回落拼多多搜索页，跳转前埋点 promote_click / 跳转后 order_paid。
 Future<Map<String, dynamic>> promoteProduct(dynamic ref, Product p) async {

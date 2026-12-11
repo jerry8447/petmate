@@ -36,6 +36,13 @@ public class EcoController {
         return Api.Resp.ok(eco.productsForPet(petId, category));
     }
 
+    /** 商品明细（详情页）：多多进宝 goods.detail + 宠物档案匹配理由，失败走降级详情 */
+    @GetMapping("/api/v1/products/{skuId}/detail")
+    public Api.Resp<java.util.Map<String, Object>> detail(@PathVariable String skuId,
+            @RequestParam(required = false) String petId) {
+        return Api.Resp.ok(eco.detail(skuId, petId));
+    }
+
     /**
      * CPS 转链（7.2 拼多多选品 → 8.x 买好物动作位）：
      * goodsId → 促链，customParameters.uid=petId 实现宠物维度归因；降级返回拼多多搜索页。

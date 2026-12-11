@@ -8,6 +8,7 @@ import 'pages/mall_page.dart';
 import 'pages/pet_form_page.dart';
 import 'pages/pet_manage_page.dart';
 import 'pages/profile_page.dart';
+import 'pages/product_detail_page.dart';
 import 'pages/reminder_page.dart';
 import 'pages/service_page.dart';
 import 'pages/settings_page.dart';
@@ -28,6 +29,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (_, __) => const ProfilePage())]),
         ],
       ),
+      GoRoute(path: '/products/:id', builder: (_, state) => ProductDetailPage(
+          productId: state.pathParameters['id'] ?? '')),
       GoRoute(path: '/pets/manage', builder: (_, __) => const PetManagePage()),
       GoRoute(path: '/pets/new', builder: (_, __) => const PetFormPage()),
       GoRoute(path: '/reminders', builder: (_, __) => const ReminderPage()),

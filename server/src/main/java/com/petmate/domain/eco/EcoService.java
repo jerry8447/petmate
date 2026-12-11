@@ -86,6 +86,50 @@ public class EcoService {
         return fallbackByCategory(category, pf.profileText());
     }
 
+    /* ================= 商品明细（详情页） ================= */
+
+    /**
+     * 商品详情聚合：多多进宝 goods.detail → 归一化明细；
+     * 注入「基于宠物档案」的推荐理由；失败时用检索结果/种子池构造降级详情。
+     */
+    public java.util.Map<String, Object> detail(String skuId, String petId) {
+        String goodsId = skuId.startsWith("pdd-") ? skuId.substring(4) : "";
+        java.util.Map<String, Object> m = goodsId.isEmpty() ? null : pdd.detail(goodsId);
+        if (m == null) {
+            m = new java.util.HashMap<>();
+            EcoModels.Product seed = PRODUCTS.stream()
+                    .filter(p -> p.id().equals(skuId))
+                    .findFirst().orElse(null);
+            String title = seed != null ? seed.title() : titleOf(skuId);
+            double price = seed != null ? seed.priceLow() : 0;
+            String image = seed == null || seed.imageUrl().isEmpty() ? "" : seed.imageUrl();
+            m.put("id", skuId);
+            m.put("goodsId", goodsId);
+            m.put("title", title);
+            m.put("price", price);
+            m.put("mallName", "拼多多精选");
+            m.put("salesTip", "已拼 10万+ 件");
+            m.put("couponDiscount", 5.0);
+            m.put("minOrderAmount", 39.0);
+            m.put("desc", seed != null ? seed.spec() + "。" + seed.reason()
+                    : "基于宠物档案智能匹配的好物，点击「去拼多多购买」查看平台实时详情。");
+            m.put("imageUrl", image);
+            m.put("gallery", image.isEmpty() ? java.util.List.of() : java.util.List.of(image));
+            m.put("mode", "degraded");
+        } else {
+            m.put("mode", "pdd");
+        }
+
+        // 宠物维度匹配说明（4.1 档案贯穿）：真实商品也给出「为什么推荐给你」
+        PetRepo.Pet pet = petStore.get(petId == null ? "" : petId).orElse(null);
+        String reason = pet == null
+                ? "完成宠物建档后，可获得更精准的匹配推荐"
+                : "基于档案：" + profileOf(pet).profileText() + " · 匹配" + profileOf(pet).stageLabel()
+                        + "宠物用品";
+        m.put("reason", reason);
+        return m;
+    }
+
     /* ================= CPS 转链（买好物动作位 → 拼多多下单） ================= */
 
     /**

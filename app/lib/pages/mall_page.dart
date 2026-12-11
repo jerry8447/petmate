@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme.dart';
@@ -7,7 +8,7 @@ import '../models/eco_models.dart';
 import '../models/models.dart';
 import '../providers.dart';
 
-/// 购物（原型 S2）：搜索框 + 千人千面 banner + 分类 chips + 双列商品流（京东 CPS）
+/// 购物（原型 S2）：搜索框 + 千人千面 banner + 分类 chips + 双列拼多多商品流
 class MallPage extends ConsumerStatefulWidget {
   const MallPage({super.key});
 
@@ -123,7 +124,7 @@ class _MallPageState extends ConsumerState<MallPage> {
     final res = await promoteProduct(ref, p);
     final url = (res['url'] ?? '') as String;
     if (url.isEmpty) return;
-    if (context.mounted) {
+    if (mounted) {
       final mode = res['mode'] == 'pdd_cps' ? '拼多多 CPS 促链' : '拼多多搜索（演示降级）';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           duration: const Duration(seconds: 2),
@@ -149,7 +150,10 @@ class _MallPageState extends ConsumerState<MallPage> {
 
   Widget _card(Product p) {
     return GestureDetector(
-      onTap: () => track(ref, 'product_click', page: 'mall', params: {'skuId': p.id}),
+      onTap: () {
+        track(ref, 'product_click', page: 'mall', params: {'skuId': p.id});
+        context.push('/products/${p.id}');
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(

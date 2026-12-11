@@ -4,21 +4,33 @@ library eco_models;
 class Product {
   Product({required this.id, required this.title, required this.subtitle, required this.spec,
       required this.priceLow, required this.priceHigh, required this.badge,
-      required this.imageAsset, this.imageUrl = '', required this.reason, required this.tags});
+      required this.imageAsset, this.imageUrl = '', required this.reason, required this.tags,
+      this.mallName = '拼多多精选', this.salesTip = '', this.couponDiscount = 0,
+      this.desc = '', this.gallery = const [], this.platform = 'pdd'});
   final String id, title, subtitle, spec, badge, imageAsset, reason;
   final String imageUrl; // 多多进宝商品实拍图（本地兜底为空，用 imageAsset）
   final double priceLow, priceHigh;
   final List<String> tags;
+  final String mallName, salesTip, desc, platform;
+  final double couponDiscount;
+  final List<String> gallery;
 
   String get priceText => '¥${priceLow.toStringAsFixed(0)}';
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(
       id: j['id'] ?? '', title: j['title'] ?? '', subtitle: j['subtitle'] ?? '',
-      spec: j['spec'] ?? '', priceLow: (j['priceLow'] as num?)?.toDouble() ?? 0,
-      priceHigh: (j['priceHigh'] as num?)?.toDouble() ?? 0, badge: j['badge'] ?? '',
+      spec: j['spec'] ?? '',
+      priceLow: ((j['priceLow'] ?? j['price'] ?? 0) as num).toDouble(),
+      priceHigh: ((j['priceHigh'] ?? j['price'] ?? 0) as num).toDouble(),
+      badge: j['badge'] ?? '拼多多好物',
       imageAsset: j['imageAsset'] ?? 'prod_food', imageUrl: j['imageUrl'] ?? '',
       reason: j['reason'] ?? '',
-      tags: List<String>.from((j['tags'] as List?) ?? []));
+      tags: List<String>.from((j['tags'] as List?) ?? []),
+      mallName: j['mallName'] ?? '拼多多精选', salesTip: j['salesTip'] ?? '',
+      couponDiscount: ((j['couponDiscount'] ?? 0) as num).toDouble(),
+      desc: j['desc'] ?? '',
+      gallery: List<String>.from((j['gallery'] as List?) ?? []),
+      platform: j['platform'] ?? 'pdd');
 }
 
 class Store {

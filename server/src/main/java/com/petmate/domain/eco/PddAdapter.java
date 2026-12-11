@@ -40,6 +40,7 @@ public class PddAdapter {
 
     private static final String API_URL = "https://gw-api.pinduoduo.com/api/router";
     private static final String METHOD_GOODS_SEARCH = "pdd.ddk.goods.search";
+    private static final String METHOD_GOODS_DETAIL = "pdd.ddk.goods.detail";
     private static final String METHOD_PROMOTION = "pdd.ddk.goods.promotion.url.generate";
     private static final String METHOD_ORDER_RANGE = "pdd.ddk.order.list.range.get";
     /** 处方/医疗红线关键词：命中即剔除（7.2 + 6.4 红线一致性） */
@@ -94,6 +95,71 @@ public class PddAdapter {
         } catch (Exception e) {
             return List.of(); // 超时/签名失败/接口异常 → 熔断降级
         }
+    }
+
+    /* ================= 商品详情 ================= */
+
+    /**
+     * 商品明细：pdd.ddk.goods.detail，返回归一化 Map（标题/价格/券/销量/店铺/图集/详情）。
+     * 未启用/异常返回 null，上层用搜索结果构造降级详情。
+     */
+    public Map<String, Object> detail(String goodsId) {
+        AppProps.Pdd pdd = props.getPdd();
+        if (!pdd.isEnabled() || isBlank(pdd.getClientId()) || isBlank(goodsId)) {
+            return null;
+        }
+        try {
+            Map<String, String> biz = new TreeMap<>();
+            biz.put("goodsIdList", mapper.writeValueAsString(List.of(Long.parseLong(goodsId))));
+            JsonNode resp = callApi(METHOD_GOODS_DETAIL, biz);
+            JsonNode g = resp.path("goods_details").path(0);
+            if (g.isMissingNode() || g.isNull()) {
+                return null;
+            }
+
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", "pdd-" + goodsId);
+            m.put("goodsId", goodsId);
+            m.put("title", g.path("goods_name").asText("拼多多商品"));
+            double price = g.path("min_normal_price").asLong(0) / 100.0;
+            if (price <= 0) {
+                price = g.path("min_group_price").asLong(0) / 100.0;
+            }
+            m.put("price", price);
+            m.put("mallName", g.path("mall_name").asText("拼多多好店"));
+            m.put("salesTip", g.path("sales_tip").asText(""));
+            m.put("couponDiscount", g.path("coupon_discount").asLong(0) / 100.0);
+            m.put("minOrderAmount", g.path("coupon_min_order_amount").asLong(0) / 100.0);
+            m.put("desc", stripHtml(g.path("goods_desc").asText("")));
+
+            String thumb = g.path("goods_thumbnail_url").asText("");
+            List<String> gallery = new ArrayList<>();
+            for (JsonNode u : g.path("goods_gallery_urls")) {
+                String s = https(u.asText(""));
+                if (!s.isEmpty()) {
+                    gallery.add(s);
+                }
+            }
+            if (!https(thumb).isEmpty()) {
+                gallery.add(0, https(thumb));
+            }
+            m.put("gallery", gallery);
+            m.put("imageUrl", gallery.isEmpty() ? "" : gallery.get(0));
+            return m;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String stripHtml(String s) {
+        return s == null ? "" : s.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private static String https(String s) {
+        if (s == null) {
+            return "";
+        }
+        return s.startsWith("http://") ? "https://" + s.substring(7) : s;
     }
 
     /* ================= CPS 转链 ================= */
