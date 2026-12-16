@@ -32,9 +32,9 @@ public class AiSessionController {
 
     private final AiEngine engine;
 
-    public AiSessionController(AppProps props) {
+    public AiSessionController(AppProps props, DeepSeekClient deepSeek) {
         this.engine = new AiEngine(props.getEmergencyKeywords(),
-                props.getDisclaimer().getVersion(), props.getDisclaimer().getText());
+                props.getDisclaimer().getVersion(), props.getDisclaimer().getText(), deepSeek);
     }
 
     public record StartReq(String petId, String text) {

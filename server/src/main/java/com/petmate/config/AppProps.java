@@ -14,6 +14,7 @@ public class AppProps {
     private Disclaimer disclaimer = new Disclaimer();
     private List<String> emergencyKeywords = List.of();
     private Pdd pdd = new Pdd();
+    private Deepseek deepseek = new Deepseek();
 
     /** 拼多多开放平台配置（7.2 拼多多选品，多多进宝 CPS）：未配置 client-id 时自动走本地兜底选品 */
     public static class Pdd {
@@ -82,6 +83,26 @@ public class AppProps {
         }
     }
 
+    /** DeepSeek 大模型配置（问问模块内容生成；未配置 api-key 时自动降级为规则引擎） */
+    public static class Deepseek {
+        private boolean enabled;
+        private String apiKey = "";
+        private String baseUrl = "https://api.deepseek.com/v1/chat/completions";
+        private String model = "deepseek-chat";
+        private int timeoutMs = 8000;
+
+        public boolean isEnabled() { return enabled; }
+        public void setEnabled(boolean enabled) { this.enabled = enabled; }
+        public String getApiKey() { return apiKey; }
+        public void setApiKey(String apiKey) { this.apiKey = apiKey; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public String getModel() { return model; }
+        public void setModel(String model) { this.model = model; }
+        public int getTimeoutMs() { return timeoutMs; }
+        public void setTimeoutMs(int timeoutMs) { this.timeoutMs = timeoutMs; }
+    }
+
     public static class Disclaimer {
         private String version;
         private String text;
@@ -133,6 +154,14 @@ public class AppProps {
 
     public void setPdd(Pdd pdd) {
         this.pdd = pdd;
+    }
+
+    public Deepseek getDeepseek() {
+        return deepseek;
+    }
+
+    public void setDeepseek(Deepseek deepseek) {
+        this.deepseek = deepseek;
     }
 }
   
