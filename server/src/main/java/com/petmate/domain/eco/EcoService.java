@@ -75,7 +75,7 @@ public class EcoService {
         PetProfile pf = profileOf(pet);
         String keyword = keywordOf(pf, category);
 
-        List<EcoModels.Product> fromPdd = pdd.search(keyword).stream()
+        List<EcoModels.Product> fromPdd = pdd.search(keyword, petId).stream()
                 .map(p -> new EcoModels.Product(p.id(), p.title(), p.spec(), p.subtitle(),
                         p.priceLow(), p.priceHigh(), p.badge(), p.imageAsset(), p.imageUrl(),
                         "基于档案：" + pf.profileText(), p.isRx(), p.tags(), p.platform()))
@@ -93,8 +93,8 @@ public class EcoService {
      * 注入「基于宠物档案」的推荐理由；失败时用检索结果/种子池构造降级详情。
      */
     public java.util.Map<String, Object> detail(String skuId, String petId) {
-        String goodsId = skuId.startsWith("pdd-") ? skuId.substring(4) : "";
-        java.util.Map<String, Object> m = goodsId.isEmpty() ? null : pdd.detail(goodsId);
+        String goodsSign = skuId.startsWith("pdd-") ? skuId.substring(4) : "";
+        java.util.Map<String, Object> m = goodsSign.isEmpty() ? null : pdd.detail(goodsSign, petId);
         if (m == null) {
             m = new java.util.HashMap<>();
             EcoModels.Product seed = PRODUCTS.stream()
@@ -104,7 +104,7 @@ public class EcoService {
             double price = seed != null ? seed.priceLow() : 0;
             String image = seed == null || seed.imageUrl().isEmpty() ? "" : seed.imageUrl();
             m.put("id", skuId);
-            m.put("goodsId", goodsId);
+            m.put("goodsId", goodsSign);
             m.put("title", title);
             m.put("price", price);
             m.put("mallName", "拼多多精选");
@@ -137,7 +137,9 @@ public class EcoService {
      * 多多进宝未启用/转链失败时，降级返回拼多多搜索页 URL（演示环境仍可跳转），mode 标记来源。
      */
     public java.util.Map<String, Object> promote(String skuId, String petId) {
-        PddAdapter.PromoLink link = pdd.promote(skuId, petId == null ? "" : petId);
+        String goodsSign = skuId.startsWith("pdd-") ? skuId.substring(4) : "";
+        PddAdapter.PromoLink link = goodsSign.isEmpty()
+                ? null : pdd.promote(goodsSign, petId == null ? "" : petId);
         if (link != null) {
             return java.util.Map.of(
                     "url", link.url(),

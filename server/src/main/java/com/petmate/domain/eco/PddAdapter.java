@@ -10,6 +10,8 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,12 +29,13 @@ import com.petmate.config.AppProps;
  * 拼多多适配器（7.2 拼多多选品，多多进宝 CPS）：
  *
  * - pdd.ddk.goods.search：按宠物档案关键词检索商品 → 三端标准模型（7.1）
- * - pdd.ddk.goods.promotion.url.generate：CPS 转链（pid 佣金归属 + customParameters.uid=petId 归因）
+ * - pdd.ddk.goods.detail：商品详情（goods_sign）→ 归一化明细
+ * - pdd.ddk.goods.promotion.url.generate：CPS 转链（p_id 佣金归属 + custom_parameters.uid=petId 归因）
  * - pdd.ddk.order.list.range.get：CPS 订单流水拉取（下单回传闭环）
  *
  * 网关 https://gw-api.pinduoduo.com/api/router；
- * 签名：MD5(client_secret + 按 key 排序 k=v 拼接 + client_secret) 大写（空值不参与）；
- * 金额单位为「分」；处方/药品关键词过滤（6.4 红线）；标准模型 10 分钟缓存（7.1）；
+ * 签名：MD5(client_secret + 排序后 key+value 拼接 + client_secret) 大写（空值不参与）；
+ * 金额单位为「分」；处方/药品关键词过滤（6.4 红线）；标准模型缓存（7.1）；
  * 超时/异常静默降级（11），由上层走本地兜底。
  */
 @Component
@@ -45,6 +48,8 @@ public class PddAdapter {
     private static final String METHOD_ORDER_RANGE = "pdd.ddk.order.list.range.get";
     /** 处方/医疗红线关键词：命中即剔除（7.2 + 6.4 红线一致性） */
     private static final List<String> FORBIDDEN = List.of("处方", "药品", "兽药", "处方粮", "抑菌液药品");
+    private static final DateTimeFormatter ORDER_TIME = DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     /** CPS 转链结果（8.x 三动作位「买好物」跳转用） */
     public record PromoLink(String url, String shortUrl, String coupon,
@@ -57,7 +62,7 @@ public class PddAdapter {
             .connectTimeout(Duration.ofSeconds(3))
             .build();
 
-    /** 标准模型缓存：keyword → (过期时间, 商品列表) */
+    /** 标准模型缓存：keyword|petId → (过期时间, 商品列表) */
     private record Cached(LocalDateTime expireAt, List<EcoModels.Product> items) {
     }
 
@@ -70,25 +75,30 @@ public class PddAdapter {
     /* ================= 商品检索 ================= */
 
     /** 按关键词检索商品；返回空列表表示降级（调用方回落本地兜底） */
-    public List<EcoModels.Product> search(String keyword) {
+    public List<EcoModels.Product> search(String keyword, String petId) {
         AppProps.Pdd pdd = props.getPdd();
-        if (!pdd.isEnabled() || isBlank(pdd.getClientId()) || isBlank(pdd.getClientSecret()) || isBlank(keyword)) {
+        if (!ready() || isBlank(keyword)) {
             return List.of();
         }
-        Cached cached = cache.get(keyword);
+        String cacheKey = keyword + "|" + (petId == null ? "" : petId);
+        Cached cached = cache.get(cacheKey);
         if (cached != null && LocalDateTime.now().isBefore(cached.expireAt())) {
             return cached.items();
         }
         try {
             Map<String, String> biz = new TreeMap<>();
-            biz.put("goodsSearchReq", mapper.writeValueAsString(Map.of(
-                    "keyword", keyword,
-                    "pageNumber", 1,
-                    "pageSize", pdd.getPageSize())));
+            biz.put("keyword", keyword);
+            biz.put("page", "1");
+            biz.put("page_size", String.valueOf(pdd.getPageSize()));
+            biz.put("pid", pdd.getPid());
+            biz.put("custom_parameters", customParameters(petId));
+            biz.put("with_coupon", "false");
+            biz.put("sort_type", "0");
+
             JsonNode resp = callApi(METHOD_GOODS_SEARCH, biz);
             List<EcoModels.Product> items = mapGoods(resp.path("goods_list"));
             if (!items.isEmpty()) {
-                cache.put(keyword, new Cached(
+                cache.put(cacheKey, new Cached(
                         LocalDateTime.now().plusMinutes(pdd.getCacheMinutes()), items));
             }
             return items;
@@ -100,17 +110,19 @@ public class PddAdapter {
     /* ================= 商品详情 ================= */
 
     /**
-     * 商品明细：pdd.ddk.goods.detail，返回归一化 Map（标题/价格/券/销量/店铺/图集/详情）。
+     * 商品明细：pdd.ddk.goods.detail（goods_sign），返回归一化 Map。
      * 未启用/异常返回 null，上层用搜索结果构造降级详情。
      */
-    public Map<String, Object> detail(String goodsId) {
-        AppProps.Pdd pdd = props.getPdd();
-        if (!pdd.isEnabled() || isBlank(pdd.getClientId()) || isBlank(goodsId)) {
+    public Map<String, Object> detail(String goodsSign, String petId) {
+        if (!ready() || isBlank(goodsSign)) {
             return null;
         }
         try {
             Map<String, String> biz = new TreeMap<>();
-            biz.put("goodsIdList", mapper.writeValueAsString(List.of(Long.parseLong(goodsId))));
+            biz.put("goods_sign", goodsSign);
+            biz.put("pid", props.getPdd().getPid());
+            biz.put("custom_parameters", customParameters(petId));
+
             JsonNode resp = callApi(METHOD_GOODS_DETAIL, biz);
             JsonNode g = resp.path("goods_details").path(0);
             if (g.isMissingNode() || g.isNull()) {
@@ -118,8 +130,8 @@ public class PddAdapter {
             }
 
             Map<String, Object> m = new HashMap<>();
-            m.put("id", "pdd-" + goodsId);
-            m.put("goodsId", goodsId);
+            m.put("id", "pdd-" + goodsSign);
+            m.put("goodsId", goodsSign);
             m.put("title", g.path("goods_name").asText("拼多多商品"));
             double price = g.path("min_normal_price").asLong(0) / 100.0;
             if (price <= 0) {
@@ -165,34 +177,33 @@ public class PddAdapter {
     /* ================= CPS 转链 ================= */
 
     /**
-     * goodsId → CPS 促链：pid 归佣金、customParameters.uid 传 petId 实现「宠物维度归因」（7.2）。
+     * goods_sign → CPS 促链：p_id 归佣金、custom_parameters.uid 传 petId 实现宠物维度归因。
      * 未启用/失败返回 null，上层走搜索页兜底。
      */
-    public PromoLink promote(String goodsId, String positionId) {
-        AppProps.Pdd pdd = props.getPdd();
-        if (!pdd.isEnabled() || isBlank(pdd.getPid()) || isBlank(goodsId)) {
+    public PromoLink promote(String goodsSign, String positionId) {
+        if (!ready() || isBlank(goodsSign)) {
             return null;
         }
         try {
             Map<String, String> biz = new TreeMap<>();
-            biz.put("goodsIdList", mapper.writeValueAsString(List.of(Long.parseLong(goodsId))));
-            biz.put("p_id", pdd.getPid());
-            if (!isBlank(positionId)) {
-                biz.put("customParameters", mapper.writeValueAsString(Map.of("uid", positionId)));
-            }
-            biz.put("generateShortUrl", "true");
-            biz.put("generateMobileUrl", "true");
+            biz.put("goods_sign_list", mapper.writeValueAsString(List.of(goodsSign)));
+            biz.put("p_id", props.getPdd().getPid());
+            biz.put("custom_parameters", customParameters(positionId));
+            biz.put("generate_short_url", "true");
+            biz.put("generate_schema_url", "true");
 
             JsonNode resp = callApi(METHOD_PROMOTION, biz);
-            JsonNode first = resp.path("url_list").path(0);
-            String url = first.path("short_url").asText(first.path("url").asText(""));
+            JsonNode first = resp.path("goods_promotion_url_list").path(0);
+            String url = first.path("mobile_url").asText(
+                    first.path("url").asText(first.path("mobile_short_url").asText("")));
+            if (url.isEmpty()) {
+                url = first.path("short_url").asText("");
+            }
             if (url.isEmpty()) {
                 return null;
             }
             return new PromoLink(url, first.path("short_url").asText(url),
                     "", 0, positionId); // 佣金率由 order.list 回传侧计算
-        } catch (NumberFormatException e) {
-            return null; // 非 pdd-<goodsId> 形态（本地兜底 id）不转链
         } catch (Exception e) {
             return null;
         }
@@ -200,40 +211,44 @@ public class PddAdapter {
 
     /* ================= CPS 订单流水拉取（下单回传闭环） ================= */
 
-    /**
-     * 拉取订单（按更新时间窗）：多多进宝订单 API 无主动推送，MVP 定时/手动拉取。
-     * 返回归一化订单 Map 列表；未启用/失败返回空列表。
-     */
+    /** 拉取订单（按更新时间窗）：多多进宝订单 API 无主动推送，MVP 定时/手动拉取。 */
     public List<Map<String, Object>> queryOrders(String startTimeSec, String endTimeSec) {
         AppProps.Pdd pdd = props.getPdd();
         if (!pdd.isEnabled() || isBlank(pdd.getClientId())) {
             return List.of();
         }
         long now = Instant.now().getEpochSecond();
-        String end = isBlank(endTimeSec) ? String.valueOf(now) : endTimeSec;
-        String start = isBlank(startTimeSec) ? String.valueOf(now - 24 * 3600) : startTimeSec;
+        long endSec = isBlank(endTimeSec) ? now : parseLong(endTimeSec, now);
+        long startSec = isBlank(startTimeSec) ? now - 24 * 3600 : parseLong(startTimeSec, now - 24 * 3600);
         try {
             Map<String, String> biz = new TreeMap<>();
-            biz.put("start_update_time", start);
-            biz.put("end_update_time", end);
-            biz.put("page", "1");
-            biz.put("size", String.valueOf(Math.min(pdd.getPageSize(), 100)));
+            biz.put("start_time", ORDER_TIME.format(Instant.ofEpochSecond(startSec)));
+            biz.put("end_time", ORDER_TIME.format(Instant.ofEpochSecond(endSec)));
+            biz.put("page_size", String.valueOf(Math.min(pdd.getPageSize(), 100)));
 
             JsonNode resp = callApi(METHOD_ORDER_RANGE, biz);
             List<Map<String, Object>> out = new ArrayList<>();
             for (JsonNode row : resp.path("order_list")) {
                 Map<String, Object> m = new HashMap<>();
                 m.put("bizOrderId", row.path("order_id").asText(""));
-                m.put("skuId", String.valueOf(row.path("goods_id").asLong(0)));
-                m.put("amount", row.path("pay_fee").asLong(0) / 100.0); // 分 → 元
-                m.put("status", row.path("order_status").asText(""));   // 1=已支付 5=已完成
-                m.put("positionId", row.path("custom_parameters").path("uid").asText("")); // uid=petId
-                m.put("occurredAt", Instant.ofEpochSecond(row.path("order_create_time").asLong(0)).toString());
+                m.put("skuId", row.path("goods_sign").asText(row.path("goods_id").asText("")));
+                m.put("amount", row.path("order_amount").asLong(row.path("pay_fee").asLong(0)) / 100.0);
+                m.put("status", row.path("order_status").asText(""));
+                m.put("positionId", row.path("custom_parameters").path("uid").asText(""));
+                m.put("occurredAt", row.path("order_create_time").asText(""));
                 out.add(m);
             }
             return out;
         } catch (Exception e) {
             return List.of();
+        }
+    }
+
+    private static long parseLong(String s, long fallback) {
+        try {
+            return Long.parseLong(s);
+        } catch (NumberFormatException e) {
+            return fallback;
         }
     }
 
@@ -267,36 +282,53 @@ public class PddAdapter {
         HttpResponse<String> resp = http.send(request, HttpResponse.BodyHandlers.ofString());
         JsonNode root = mapper.readTree(resp.body());
         if (!root.path("error_response").isMissingNode()) {
-            return mapper.createObjectNode(); // 联盟业务错误（如未授权/限流）→ 空结果降级
+            return mapper.createObjectNode(); // 联盟业务错误 → 空结果降级
         }
-        // 响应 key：method 的点转下划线 + "_response"，如 pdd.ddk.goods.search → pdd_ddk_goods_search_response
-        return root.path(method.replace('.', '_') + "_response");
+        return root.path(responseKey(method));
     }
 
-    /** 拼多多 MD5 签名：client_secret + 排序后 k=v 拼接 + client_secret → 大写（空值剔除） */
+    /** 官方响应节点名与 method 名不同，按 SDK response_name 映射 */
+    private static String responseKey(String method) {
+        return switch (method) {
+            case METHOD_GOODS_SEARCH -> "goods_search_response";
+            case METHOD_GOODS_DETAIL -> "goods_detail_response";
+            case METHOD_PROMOTION -> "goods_promotion_url_generate_response";
+            case METHOD_ORDER_RANGE -> "order_list_get_response";
+            default -> method.replace('.', '_') + "_response";
+        };
+    }
+
+    /** 拼多多 MD5 签名：client_secret + 排序后 key+value 拼接 + client_secret → 大写 */
     private String sign(Map<String, String> params, String secret) throws Exception {
-        StringBuilder sb = new StringBuilder(secret);
+        StringBuilder sb = new StringBuilder(secret == null ? "" : secret);
         params.forEach((k, v) -> {
             if (v != null && !v.isEmpty()) {
-                sb.append(k).append("=").append(v);
+                sb.append(k).append(v);
             }
         });
-        sb.append(secret);
+        sb.append(secret == null ? "" : secret);
         MessageDigest md = MessageDigest.getInstance("MD5");
         byte[] digest = md.digest(sb.toString().getBytes(StandardCharsets.UTF_8));
         return String.format("%032X", new BigInteger(1, digest));
     }
 
-    /** 多多进宝商品 → 三端标准模型（7.1） */
+    /** 宠物维度归因：custom_parameters.uid=petId */
+    private String customParameters(String petId) throws Exception {
+        String uid = isBlank(petId) ? "petmate" : petId;
+        return mapper.writeValueAsString(Map.of("uid", uid));
+    }
+
+    /** 多多进宝商品 → 三端标准模型（7.1）；goodsId 已下线，使用 goods_sign */
     private List<EcoModels.Product> mapGoods(JsonNode goodsList) {
         List<EcoModels.Product> list = new ArrayList<>();
         for (JsonNode g : goodsList) {
-            long goodsId = g.path("goods_id").asLong(0);
+            String goodsSign = g.path("goods_sign").asText(
+                    g.path("goods_id").asText(""));
             String name = g.path("goods_name").asText();
-            if (FORBIDDEN.stream().anyMatch(name::contains)) {
-                continue; // 处方/药品红线过滤
+            if (isBlank(goodsSign) || FORBIDDEN.stream().anyMatch(name::contains)) {
+                continue;
             }
-            double price = g.path("min_normal_price").asLong(0) / 100.0; // 分 → 元
+            double price = g.path("min_normal_price").asLong(0) / 100.0;
             if (price <= 0) {
                 price = g.path("min_group_price").asLong(0) / 100.0;
             }
@@ -304,13 +336,13 @@ public class PddAdapter {
                 continue;
             }
             String image = g.path("goods_thumbnail_url").asText(
-                    g.path("thumb_url").asText(""));
+                    g.path("goods_image_url").asText(""));
             if (image.startsWith("http://")) {
                 image = "https://" + image.substring(7); // Flutter Web 混合内容限制
             }
             String mallName = g.path("mall_name").asText("拼多多好店");
             list.add(new EcoModels.Product(
-                    "pdd-" + goodsId,
+                    "pdd-" + goodsSign,
                     name,
                     mallName + " · " + g.path("sales_tip").asText("爆款"),
                     name,
@@ -326,6 +358,12 @@ public class PddAdapter {
         return list;
     }
 
+    private boolean ready() {
+        AppProps.Pdd pdd = props.getPdd();
+        return pdd.isEnabled() && !isBlank(pdd.getClientId())
+                && !isBlank(pdd.getClientSecret()) && !isBlank(pdd.getPid());
+    }
+
     private static boolean isBlank(String s) {
         return s == null || s.isBlank();
     }
@@ -334,4 +372,3 @@ public class PddAdapter {
         return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 }
-  
