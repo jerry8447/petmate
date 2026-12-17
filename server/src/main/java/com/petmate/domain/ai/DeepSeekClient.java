@@ -64,7 +64,7 @@ public class DeepSeekClient {
             }
 
             HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(cfg.getBaseUrl()))
+                    .uri(URI.create(endpoint(cfg.getBaseUrl())))
                     .timeout(Duration.ofMillis(Math.max(cfg.getTimeoutMs(), 1000)))
                     .header("Content-Type", "application/json")
                     .header("Authorization", "Bearer " + cfg.getApiKey())
@@ -82,5 +82,17 @@ public class DeepSeekClient {
         } catch (Exception e) {
             return null; // 超时/限流/鉴权失败 → 规则引擎兜底
         }
+    }
+
+    /** 兼容 https://api.deepseek.com、.../v1 与完整 chat/completions 三种写法 */
+    private static String endpoint(String baseUrl) {
+        String url = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+        if (url.endsWith("/chat/completions")) {
+            return url;
+        }
+        if (url.endsWith("/v1")) {
+            return url + "/chat/completions";
+        }
+        return url + "/v1/chat/completions";
     }
 }
