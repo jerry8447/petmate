@@ -22,7 +22,15 @@ public final class EcoModels {
 
     /** 内容（小红书标准模型：品种—症状—阶段—同城；作者去标识） */
     public record ContentItem(String id, String title, String badge, String author, int likes,
-            List<String> tags, String imageAsset, String platform) {
+            List<String> tags, String imageAsset, String platform, String coverUrl,
+            String videoUrl, String noteUrl, String reason, int durationSec) {
+
+        /** 本地种子内容兼容构造器 */
+        public ContentItem(String id, String title, String badge, String author, int likes,
+                List<String> tags, String imageAsset, String platform) {
+            this(id, title, badge, author, likes, tags, imageAsset, platform,
+                    "", "", "", "", 0);
+        }
     }
 }
   

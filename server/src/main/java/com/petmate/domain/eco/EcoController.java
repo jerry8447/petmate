@@ -91,10 +91,12 @@ public class EcoController {
         return Api.Resp.ok(eco.stores(category, sort));
     }
 
+    /** 经验内容流：按 petId 档案匹配小红书视频；未配置内容源时本地兜底 */
     @GetMapping("/api/v1/contents")
     public Api.Resp<List<EcoModels.ContentItem>> contents(@RequestParam(required = false) String tag,
-            @RequestParam(required = false) String tab) {
-        return Api.Resp.ok(eco.contents(tag, tab));
+            @RequestParam(required = false) String tab,
+            @RequestParam(required = false) String petId) {
+        return Api.Resp.ok(eco.contents(tag, tab, petId));
     }
 
     /** FR-65：误导标记（MVP 返回降权标记；生产落 content_item.mislead_count） */

@@ -105,8 +105,13 @@ final storesProvider = FutureProvider<List<Store>>((ref) {
   }).catchError((_) => mockStores);
 });
 
-final contentsProvider = FutureProvider<List<ContentItem>>((ref) {
-  return ref.watch(apiProvider).get('/api/v1/contents').then((list) {
+/// 经验内容流：按当前宠物档案匹配小红书视频，服务端失败时回落本地种子内容
+final contentsProvider = FutureProvider.family<List<ContentItem>, String>((ref, tab) {
+  final petId = ref.watch(activePetIdProvider);
+  return ref.watch(apiProvider).get('/api/v1/contents', {
+    'petId': petId,
+    'tab': tab,
+  }).then((list) {
     return (list as List).map((e) => ContentItem.fromJson(Map<String, dynamic>.from(e))).toList();
   }).catchError((_) => mockContents);
 });

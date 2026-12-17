@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme.dart';
 import '../models/eco_models.dart';
@@ -21,7 +22,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
 
   @override
   Widget build(BuildContext context) {
-    final contents = ref.watch(contentsProvider).value ?? [];
+    final contents = ref.watch(contentsProvider(_tab)).value ?? [];
     final list = _filter.isEmpty
         ? contents
         : contents.where((c) => c.tags.any((t) => t.contains(_filter) || _filter.contains(t))).toList();
@@ -102,9 +103,26 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
     ]);
   }
 
+  Widget _cover(ContentItem c) {
+    final fallback = Image.asset('assets/images/${c.imageAsset}.png',
+        width: double.infinity, height: 108, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => Container(height: 108, color: kTileBg));
+    if (c.coverUrl.isEmpty) return fallback;
+    return Image.network(c.coverUrl,
+        width: double.infinity, height: 108, fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => fallback);
+  }
+
   Widget _card(ContentItem c) {
     return GestureDetector(
-      onTap: () => track(ref, 'content_click', page: 'discover', params: {'contentId': c.id}),
+      onTap: () async {
+        track(ref, 'content_click', page: 'discover',
+            params: {'contentId': c.id, 'petId': ref.read(activePetIdProvider)});
+        final url = c.videoUrl.isNotEmpty ? c.videoUrl : c.noteUrl;
+        if (url.isNotEmpty) {
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        }
+      },
       child: Container(
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
@@ -114,9 +132,7 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
           Stack(children: [
             ClipRRect(
               borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-              child: Image.asset('assets/images/${c.imageAsset}.png',
-                  width: double.infinity, height: 108, fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(height: 108, color: kTileBg)),
+              child: _cover(c),
             ),
             Positioned(
               left: 8, top: 8,
@@ -128,6 +144,11 @@ class _DiscoverPageState extends ConsumerState<DiscoverPage> {
                     style: const TextStyle(fontSize: 9.5, color: kBrand, fontWeight: FontWeight.w600)),
               ),
             ),
+            if (c.isVideo)
+              const Positioned(
+                right: 8, bottom: 8,
+                child: Icon(Icons.play_circle_fill, size: 24, color: Colors.white70),
+              ),
           ]),
           Padding(
             padding: const EdgeInsets.all(9),

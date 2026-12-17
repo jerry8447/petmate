@@ -51,17 +51,24 @@ class Store {
 
 class ContentItem {
   ContentItem({required this.id, required this.title, required this.badge, required this.author,
-      required this.likes, required this.tags, required this.imageAsset});
-  final String id, title, badge, author, imageAsset;
-  final int likes;
+      required this.likes, required this.tags, required this.imageAsset,
+      this.platform = 'xhs', this.coverUrl = '', this.videoUrl = '', this.noteUrl = '',
+      this.reason = '', this.durationSec = 0});
+  final String id, title, badge, author, imageAsset, platform;
+  final String coverUrl, videoUrl, noteUrl, reason;
+  final int likes, durationSec;
   final List<String> tags;
 
   String get likesText => likes >= 1000 ? '${(likes / 1000).toStringAsFixed(1)}k' : '$likes';
+  bool get isVideo => videoUrl.isNotEmpty || platform == 'xhs_video';
 
   factory ContentItem.fromJson(Map<String, dynamic> j) => ContentItem(
       id: j['id'] ?? '', title: j['title'] ?? '', badge: j['badge'] ?? '经验分享',
       author: j['author'] ?? '', likes: (j['likes'] as num?)?.toInt() ?? 0,
       tags: List<String>.from((j['tags'] as List?) ?? []),
-      imageAsset: j['imageAsset'] ?? 'content_1');
+      imageAsset: j['imageAsset'] ?? 'content_1', platform: j['platform'] ?? 'xhs',
+      coverUrl: j['coverUrl'] ?? '', videoUrl: j['videoUrl'] ?? '',
+      noteUrl: j['noteUrl'] ?? '', reason: j['reason'] ?? '',
+      durationSec: (j['durationSec'] as num?)?.toInt() ?? 0);
 }
   

@@ -19,10 +19,12 @@ import com.petmate.domain.pet.PetStore;
 public class EcoService {
 
     private final PddAdapter pdd;
+    private final XhsAdapter xhs;
     private final PetStore petStore;
 
-    public EcoService(PddAdapter pdd, PetStore petStore) {
+    public EcoService(PddAdapter pdd, XhsAdapter xhs, PetStore petStore) {
         this.pdd = pdd;
+        this.xhs = xhs;
         this.petStore = petStore;
     }
 
@@ -263,11 +265,41 @@ public class EcoService {
                 .sorted(cmp).toList();
     }
 
-    public List<EcoModels.ContentItem> contents(String tag, String tab) {
+    /** 经验内容：绑定宠物档案关键词 → 小红书视频检索，失败回落本地种子内容 */
+    public List<EcoModels.ContentItem> contents(String tag, String tab, String petId) {
+        PetRepo.Pet pet = petStore.get(petId == null ? "" : petId).orElse(null);
+        List<EcoModels.ContentItem> fromXhs = List.of();
+        if (pet != null) {
+            PetProfile pf = profileOf(pet);
+            String keyword = contentKeywordOf(pf, tag, tab);
+            fromXhs = xhs.search(keyword, petId).stream()
+                    .map(c -> new EcoModels.ContentItem(c.id(), c.title(), c.badge(), c.author(),
+                            c.likes(), c.tags(), c.imageAsset(), c.platform(), c.coverUrl(),
+                            c.videoUrl(), c.noteUrl(),
+                            "基于档案：" + pf.profileText() + " · 匹配" + pf.stageLabel() + "养宠视频",
+                            c.durationSec()))
+                    .toList();
+        }
+        if (!fromXhs.isEmpty()) {
+            return fromXhs;
+        }
         return CONTENTS.stream()
                 .filter(c -> tag == null || tag.isEmpty() || c.tags().stream().anyMatch(t -> t.contains(tag)))
                 .sorted(Comparator.comparingInt(EcoModels.ContentItem::likes).reversed()) // 默认推荐=热度
                 .toList();
+    }
+
+    /** 档案画像 + 经验页筛选 → 小红书视频检索关键词 */
+    private String contentKeywordOf(PetProfile pf, String tag, String tab) {
+        String species = pf.speciesFood().startsWith("猫") ? "猫" : "狗";
+        String base = "视频 " + pf.breed() + " " + pf.stageLabel() + " " + species;
+        if (tag != null && !tag.isBlank()) {
+            return base + " " + tag;
+        }
+        if (tab != null && !tab.isBlank() && !"推荐".equals(tab)) {
+            return base + " " + tab;
+        }
+        return base + " 护理";
     }
 
     public EcoModels.ContentItem markMislead(String id) {
